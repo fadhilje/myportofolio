@@ -7,9 +7,11 @@ from rest_framework.decorators import (
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from main.models import Experience, Project
+from main.models import Education, Experience, Project, Skills
 from main.permissions import IsPortfolioOwnerOrEditorOrReadOnly
-from main.serializers import ExperienceSerializer, ProjectSerializer
+from main.serializers import (
+    EducationSerializer, ExperienceSerializer, ProjectSerializer, SkillSerializer,
+)
 
 
 @api_view(["GET", "HEAD", "POST"])
@@ -127,3 +129,68 @@ def api_logout(request):
     if request.auth is not None:
         request.auth.delete()
     return Response(status=status.HTTP_204_NO_CONTENT)
+
+@api_view(["GET", "HEAD", "POST"])
+@permission_classes([IsPortfolioOwnerOrEditorOrReadOnly])
+def skill_list(request):
+    if request.method in ("GET", "HEAD"):
+        skills = Skills.objects.order_by("category", "-proficiency", "name")
+        serializer = SkillSerializer(skills, many=True)
+        return Response(serializer.data)
+
+    serializer = SkillSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET", "HEAD", "PUT", "PATCH", "DELETE"])
+@permission_classes([IsPortfolioOwnerOrEditorOrReadOnly])
+def skill_detail(request, skill_id):
+    skill = get_object_or_404(Skills, pk=skill_id)
+    if request.method in ("GET", "HEAD"):
+        return Response(SkillSerializer(skill).data)
+
+    if request.method == "DELETE":
+        skill.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    serializer = SkillSerializer(
+        skill, data=request.data, partial=request.method == "PATCH",
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data)
+
+
+@api_view(["GET", "HEAD", "POST"])
+@permission_classes([IsPortfolioOwnerOrEditorOrReadOnly])
+def education_list(request):
+    if request.method in ("GET", "HEAD"):
+        educations = Education.objects.order_by("-start_date", "id")
+        serializer = EducationSerializer(educations, many=True)
+        return Response(serializer.data)
+
+    serializer = EducationSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET", "HEAD", "PUT", "PATCH", "DELETE"])
+@permission_classes([IsPortfolioOwnerOrEditorOrReadOnly])
+def education_detail(request, education_id):
+    education = get_object_or_404(Education, pk=education_id)
+    if request.method in ("GET", "HEAD"):
+        return Response(EducationSerializer(education).data)
+
+    if request.method == "DELETE":
+        education.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    serializer = EducationSerializer(
+        education, data=request.data, partial=request.method == "PATCH",
+    )
+    serializer.is_valid(raise_exception=True)
+    serializer.save()
+    return Response(serializer.data)

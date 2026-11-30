@@ -5,7 +5,7 @@ from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
-from main.models import Project, Experience
+from main.models import Education, Experience, Project, Skills
 
 
 class ProjectAPITest(APITestCase):
@@ -394,3 +394,94 @@ class ExperienceAPITest(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertTrue(Experience.objects.filter(title="Magang Backend").exists())
+
+class SkillAPITest(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            username="owner", password="test-password", email="owner@example.com",
+        )
+        self.visitor = User.objects.create_user(username="visitor", password="test-password")
+        self.skill = Skills.objects.create(name="Python", proficiency=80, category="language")
+        self.list_url = reverse("api:skill-list")
+        self.payload = {"name": "Flutter", "proficiency": 70, "category": "tools"}
+
+    def test_public_list(self):
+        response = self.client.get(self.list_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data[0]["name"], "Python")
+        self.assertEqual(response.data[0]["category_display"], "Programming Language")
+
+    def test_create_requires_owner(self):
+        self.assertEqual(
+            self.client.post(self.list_url, self.payload, format="json").status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+        self.client.force_authenticate(self.visitor)
+        self.assertEqual(
+            self.client.post(self.list_url, self.payload, format="json").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(self.list_url, self.payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Skills.objects.count(), 2)
+
+    def test_invalid_proficiency_and_category(self):
+        self.client.force_authenticate(self.owner)
+        bad = {**self.payload, "proficiency": 150}
+        self.assertEqual(
+            self.client.post(self.list_url, bad, format="json").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        bad = {**self.payload, "category": "languange"}
+        self.assertEqual(
+            self.client.post(self.list_url, bad, format="json").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+
+class EducationAPITest(APITestCase):
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            username="owner", password="test-password", email="owner@example.com",
+        )
+        self.education = Education.objects.create(
+            institution="Universitas Indonesia", level="S1", major="Ilmu Komputer",
+            start_date="2025-08-01", gpa="3.75",
+        )
+        self.list_url = reverse("api:education-list")
+        self.payload = {
+            "institution": "SMA Negeri 1", "level": "SMA/SMK", "major": "IPA",
+            "start_date": "2022-07-15", "end_date": "2025-06-01",
+            "gpa": "-", "activities": "Ketua OSIS",
+        }
+
+    def test_public_list_and_detail(self):
+        response = self.client.get(self.list_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data[0]["is_ongoing"])
+        detail_url = reverse("api:education-detail", args=[self.education.id])
+        self.assertEqual(self.client.get(detail_url).status_code, status.HTTP_200_OK)
+
+    def test_owner_can_create(self):
+        self.assertEqual(
+            self.client.post(self.list_url, self.payload, format="json").status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+        self.client.force_authenticate(self.owner)
+        response = self.client.post(self.list_url, self.payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertFalse(response.data["is_ongoing"])
+
+    def test_invalid_gpa_and_dates(self):
+        self.client.force_authenticate(self.owner)
+        bad = {**self.payload, "gpa": "4.5"}
+        self.assertEqual(
+            self.client.post(self.list_url, bad, format="json").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        bad = {**self.payload, "end_date": "2020-01-01"}
+        self.assertEqual(
+            self.client.post(self.list_url, bad, format="json").status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
